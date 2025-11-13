@@ -336,9 +336,27 @@ class UpdateStockDialog extends ConsumerStatefulWidget {
 class _UpdateStockDialogState extends ConsumerState<UpdateStockDialog> {
   final _quantityController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  int _calculatedCurrentStock = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _calculatedCurrentStock = widget.stockItem.currentStock;
+    _quantityController.addListener(_updateCalculatedStock);
+  }
+
+  void _updateCalculatedStock() {
+    final qty = int.tryParse(_quantityController.text) ?? 0;
+    setState(() {
+      _calculatedCurrentStock = widget.isAddition
+          ? widget.stockItem.currentStock + qty
+          : widget.stockItem.currentStock - qty;
+    });
+  }
 
   @override
   void dispose() {
+    _quantityController.removeListener(_updateCalculatedStock);
     _quantityController.dispose();
     super.dispose();
   }
@@ -347,11 +365,11 @@ class _UpdateStockDialogState extends ConsumerState<UpdateStockDialog> {
     if (_formKey.currentState!.validate()) {
       final db = ref.read(dbProvider);
       final quantity = int.parse(_quantityController.text);
-      final newStock = widget.isAddition 
+      final firstStock = widget.isAddition 
         ? widget.stockItem.currentStock + quantity
         : widget.stockItem.currentStock - quantity;
 
-      if (newStock < 0) {
+      if (firstStock < 0) {
         displayInfoBar(context, builder: (context, close) {
           return InfoBar(
             title: const Text('❌ Error'),
@@ -366,7 +384,7 @@ class _UpdateStockDialogState extends ConsumerState<UpdateStockDialog> {
       await (db.update(db.stockItems)..where((t) => t.id.equals(widget.stockItem.id)))
         .write(
           StockItemsCompanion(
-            currentStock: Value(newStock),
+            currentStock: Value(firstStock),
           ),
         );
       
@@ -375,7 +393,7 @@ class _UpdateStockDialogState extends ConsumerState<UpdateStockDialog> {
         displayInfoBar(context, builder: (context, close) {
           return InfoBar(
             title: const Text('✅ Stock Updated'),
-            content: Text('${widget.stockItem.name}: $newStock ${widget.stockItem.unit}'),
+            content: Text('${widget.stockItem.name}: $firstStock ${widget.stockItem.unit}'),
             severity: InfoBarSeverity.success,
             onClose: close,
           );
@@ -395,7 +413,7 @@ class _UpdateStockDialogState extends ConsumerState<UpdateStockDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Item: ${widget.stockItem.name}'),
-            Text('Current Stock: ${widget.stockItem.currentStock} ${widget.stockItem.unit}'),
+            Text('First Stock: ${widget.stockItem.currentStock} ${widget.stockItem.unit}'),
             const SizedBox(height: 16),
             Text('Quantity to ${widget.isAddition ? "Add" : "Remove"}'),
             const SizedBox(height: 4),
@@ -410,6 +428,9 @@ class _UpdateStockDialogState extends ConsumerState<UpdateStockDialog> {
                 return null;
               },
             ),
+            const SizedBox(height: 16),
+            Text('Current Stock: $_calculatedCurrentStock ${widget.stockItem.unit}',
+              style: FluentTheme.of(context).typography.bodyStrong),
           ],
         ),
       ),
